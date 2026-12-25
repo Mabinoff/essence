@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -51,6 +52,7 @@ import java.net.URL
 import java.net.URLEncoder
 
 data class Station(
+    val id: String,
     val adresse: String,
     val ville: String,
     val sp95: Double,
@@ -67,6 +69,7 @@ fun chargerStations(where: String): List<Station> {
     return List(resultats.length()) {
         val s = resultats.getJSONObject(it)
         Station(
+            s.optString("id"),
             s.optString("adresse"),
             s.optString("ville"),
             s.optDouble("sp95_prix"),
@@ -115,6 +118,14 @@ fun Ecran() {
     var sp98 by remember { mutableStateOf(prefs.getBoolean("sp98", false)) }
     var stations by remember { mutableStateOf(emptyList<Station>()) }
     var message by remember { mutableStateOf("") }
+    var favoris by remember {
+        mutableStateOf(prefs.getStringSet("favoris", emptySet())!!.toSet())
+    }
+
+    fun basculerFavori(id: String) {
+        favoris = if (id in favoris) favoris - id else favoris + id
+        prefs.edit().putStringSet("favoris", favoris).apply()
+    }
 
     fun charger(where: String) {
         message = "Chargement..."
@@ -160,7 +171,10 @@ fun Ecran() {
 
     val triees = stations
         .filter { !(if (sp98) it.sp98 else it.sp95).isNaN() }
-        .sortedBy { if (sp98) it.sp98 else it.sp95 }
+        .sortedWith(
+            compareBy<Station> { it.id !in favoris }
+                .thenBy { if (sp98) it.sp98 else it.sp95 }
+        )
 
     Scaffold { marges ->
         Column(
@@ -199,13 +213,25 @@ fun Ecran() {
             if (message.isNotEmpty()) Text(message)
             else if (triees.isEmpty() && stations.isNotEmpty()) Text("Aucune station avec ce carburant")
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(triees) { station ->
+                items(triees, key = { it.id }) { station ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
-                            Text(
-                                "%.3f €".format(if (sp98) station.sp98 else station.sp95),
-                                style = MaterialTheme.typography.headlineSmall
-                            )
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "%.3f €".format(if (sp98) station.sp98 else station.sp95),
+                                    style = MaterialTheme.typography.headlineSmall
+                                )
+                                TextButton(onClick = { basculerFavori(station.id) }) {
+                                    Text(
+                                        if (station.id in favoris) "★" else "☆",
+                                        style = MaterialTheme.typography.headlineSmall
+                                    )
+                                }
+                            }
                             Text(station.adresse)
                             Text(station.ville)
                             Text(
